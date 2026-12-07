@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teaching a Blind Humanoid Controller to Climb Stairs — CS 690K</title>
+<link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="assets/deck.css">
+</head>
+<body>
+<div class="stage" id="stage">
+<main class="deck" id="deck">
+
+<!-- ============================================================ 1 TITLE -->
+<section class="slide s-title" data-title="Title">
+  <div class="title-copy">
+    <div class="kicker">CS 690K · Final project · UMass Amherst</div>
+    <h1>Teaching a <em>blind</em> humanoid controller to climb stairs</h1>
+    <p class="lede">Fine-tuning NVIDIA’s SONIC on a Unitree G1 with a small terrain&nbsp;adapter</p>
+    <div class="byline"><span>Junyun Huang</span><span class="dot"></span><span>Tao He</span></div>
+    <div class="meta mono">December 9, 2026</div>
+  </div>
+  <figure class="vid hero">
+    <video data-src="assets/video/03b_v6_train_success_wide.mp4" poster="assets/video/03b_v6_train_success_wide.jpg" muted loop playsinline></video>
+    <figcaption><span class="chip ours">ours</span> The G1 climbing five 14.8&nbsp;cm steps</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 2 BACKGROUND -->
+<section class="slide" data-title="Background: SONIC">
+  <header>
+    <div class="kicker">Background</div>
+    <h2>SONIC, a motion-tracking controller without terrain input</h2>
+  </header>
+  <div class="body col bg">
+    <img class="fig wide sonic" src="assets/figx/sonic_overview.svg" alt="SONIC pipeline">
+    <div class="trio">
+      <div class="card">
+        <div class="card-k">what SONIC reads</div>
+        <p>The next 0.9&nbsp;s of the motion as joint angles and body orientation, plus the <b>robot’s own state</b>.</p>
+      </div>
+      <div class="card bad">
+        <div class="card-k">blind</div>
+        <p>It has no terrain input, so stairs are <b>invisible</b> to it.</p>
+      </div>
+      <div class="card fix">
+        <div class="card-k">our idea</div>
+        <p>We keep SONIC <b>frozen</b> and add a small learned correction that sees the terrain.</p>
+      </div>
+    </div>
+  </div>
+  <div class="biblio">
+    SONIC: Luo et al., arXiv 2511.07820, 2025. Retargeting (GMR): Araujo et al., arXiv 2510.02252, 2025.
+    Perceptive locomotion trained from scratch: Rudin et al., CoRL 2021, Miki et al., Science Robotics 2022, Zhuang et al., CoRL 2024.
+    Residual RL: Silver et al., 2018, Johannink et al., ICRA 2019. PPO: Schulman et al., 2017.
+  </div>
+</section>
+
+<!-- ============================================================ 3 TASK + ZERO SHOT -->
+<section class="slide" data-title="Task & zero-shot">
+  <header>
+    <div class="kicker">Task and baseline</div>
+    <h2>Without fine-tuning, SONIC <span class="bad-t">fails on every staircase</span></h2>
+  </header>
+  <div class="body split-60">
+    <figure class="vid">
+      <video data-src="assets/video/01_zeroshot_fail.mp4" poster="assets/video/01_zeroshot_fail.jpg" muted loop playsinline></video>
+      <figcaption><span class="chip bad">zero-shot SONIC</span> The toe catches the first riser.</figcaption>
+    </figure>
+    <div class="stack">
+      <div class="card">
+        <div class="card-k">task</div>
+        <p>Follow a human motion that climbs stairs. Success: no fall, and the robot ends on the top landing.</p>
+      </div>
+      <div class="card">
+        <div class="card-k">data</div>
+        <table class="mini">
+          <tr><td>Training</td><td class="num">4 clips, 14.8&nbsp;cm steps</td></tr>
+          <tr><td>Unseen</td><td class="num">10 clips, 9–13&nbsp;cm steps</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 4 METHOD -->
+<section class="slide" data-title="Method">
+  <header>
+    <div class="kicker">Method</div>
+    <h2>A small terrain adapter on top of a frozen SONIC</h2>
+  </header>
+  <div class="body col method">
+    <div class="eq-band">
+      $$a \;=\; \underbrace{\pi_{\text{SONIC}}(o,\ \text{ref})}_{\text{frozen}} \;+\; \underbrace{\Delta_\theta(h,\ o)}_{\text{trainable terrain adapter}}$$
+    </div>
+    <img class="fig wide" src="assets/figx/method_adapter_wide.svg" alt="Frozen SONIC plus terrain adapter">
+    <p class="foot-note train-note">We train the adapter with reinforcement learning (PPO) in Isaac Lab, with about 2,000 simulated robots at once. Training takes about 2 hours on one GPU, and SONIC itself is not updated.</p>
+  </div>
+</section>
+
+<!-- ============================================================ 5 REWARDS -->
+<section class="slide lesson" data-title="Rewards for climbing">
+  <header>
+    <div class="kicker">Training the adapter</div>
+    <h2>Copying the human motion was not enough</h2>
+  </header>
+  <div class="body split-50">
+    <figure class="vid">
+      <video data-src="assets/video/02_v2_stops.mp4" poster="assets/video/02_v2_stops.jpg" muted loop playsinline></video>
+      <figcaption><span class="chip warn">imitation reward only</span> The robot stops in front of the stairs.</figcaption>
+    </figure>
+    <div class="stack">
+      <div class="card">
+        <div class="card-k">reward</div>
+        <p>SONIC’s reward only measures how well the robot copies. We added rewards for climbing.</p>
+      </div>
+      <img class="fig" src="assets/figx/stair_rewards.svg" alt="Rewards for climbing">
+      <div class="card result ok">
+        <div class="card-k">result</div>
+        <p>The robot climbed for the first time, on <b>6 of 10</b> unseen clips. But training was not stable.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 6 STABLE TRAINING -->
+<section class="slide lesson" data-title="Stable training">
+  <header>
+    <div class="kicker">Training the adapter</div>
+    <h2>The adapter needed the robot’s state to train stably</h2>
+  </header>
+  <div class="body split-55">
+    <img class="fig" src="assets/figx/curve_rise_fall.svg" alt="Clip completion during training">
+    <div class="stack">
+      <div class="card">
+        <div class="card-k">what happened</div>
+        <p>The robot learned to climb, then got worse again. A lower learning rate did not help.</p>
+      </div>
+      <div class="card">
+        <div class="card-k">why</div>
+        <p>The adapter saw only the terrain, so it made <b>the same correction at every point in a step</b>.</p>
+      </div>
+      <div class="card fix">
+        <div class="card-k">what we changed</div>
+        <ul class="ticks">
+          <li>The adapter also gets the <b>robot’s state</b>.</li>
+          <li>Its output is limited to <b>±0.5</b>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 7 RESULTS -->
+<section class="slide" data-title="Results">
+  <header>
+    <div class="kicker">Results of the final policy</div>
+    <h2>It now climbs all 4 training clips and 6 of 10 unseen clips</h2>
+  </header>
+  <div class="body col results">
+    <div class="vid-pair results-pair">
+      <figure class="vid">
+        <video data-src="assets/video/04_v6_unseen_success.mp4" poster="assets/video/04_v6_unseen_success.jpg" muted loop playsinline></video>
+        <figcaption><span class="chip ok">unseen</span> three 13&nbsp;cm steps</figcaption>
+      </figure>
+      <figure class="vid">
+        <video data-src="assets/video/05_v6_unseen_fail.mp4" poster="assets/video/05_v6_unseen_fail.jpg" muted loop playsinline></video>
+        <figcaption><span class="chip bad">unseen</span> falls after the first step</figcaption>
+      </figure>
+    </div>
+    <img class="fig wide ladder" src="assets/figx/version_ladder.svg" alt="Success after each change">
+  </div>
+</section>
+
+<!-- ============================================================ 8 GENERALISATION -->
+<section class="slide" data-title="Generalisation">
+  <header>
+    <div class="kicker">The same 4 training clips on 7 new staircases</div>
+    <h2>Training on five staircases helps on 18&nbsp;cm steps</h2>
+  </header>
+  <div class="body col gen">
+    <img class="fig wide" src="assets/figx/gen_grid.svg" alt="Held-out staircase grid">
+    <div class="split-50 tight">
+      <div class="card fix slim"><p><b>Trained on one staircase:</b> climbs 24 of 28, but only 1 of 4 on 18&nbsp;cm steps.</p></div>
+      <div class="card v7 slim"><p><b>Trained on five staircases</b> (11 to 19&nbsp;cm): climbs 25 of 28 and all 4 on 18&nbsp;cm steps, but is worse on the steepest stairs.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 9 TAKEAWAYS + THANKS -->
+<section class="slide" data-title="Takeaways">
+  <header>
+    <div class="kicker">Summary</div>
+    <h2>Takeaways</h2>
+  </header>
+  <div class="body col last">
+    <div class="split-60">
+      <ol class="takeaways">
+        <li><b>A small terrain adapter on a frozen SONIC</b> (about 0.5% of its parameters) climbs stairs that SONIC alone could not.</li>
+        <li><b>Copying a human motion well is not the same as climbing.</b> The reward has to pay for stepping onto the stairs.</li>
+        <li>The adapter trained stably only after it could see <b>the robot’s own state</b>.</li>
+      </ol>
+      <div class="card limits">
+        <div class="card-k">limits</div>
+        <ul class="dashes">
+          <li>We only tested in simulation, and only going up.</li>
+          <li>We had only about 10 unique motions.</li>
+          <li>Most tests used one run per clip.</li>
+          <li>The robot still needs a stair motion clip to follow.</li>
+          <li>Steep stairs (17&nbsp;cm rise, 22&nbsp;cm tread) are still unreliable.</li>
+        </ul>
+        <div class="card-k next">next</div>
+        <ul class="dashes"><li>Walking down stairs, more motions, and the real G1.</li></ul>
+      </div>
+    </div>
+    <div class="thanks"><span>Thank you</span><span class="q">Questions?</span></div>
+  </div>
+</section>
+
+
+
+
+
+</main>
+<footer class="foot">
+  <span class="mono foot-l">Huang &amp; He · Stair climbing with a frozen SONIC</span>
+  <div class="progress" id="progress" aria-hidden="true"></div>
+  <span class="mono foot-n" id="pageno"></span>
+</footer>
+</div>
+
+<script src="assets/vendor/katex/katex.min.js"></script>
+<script src="assets/vendor/katex/auto-render.min.js"></script>
+<script src="assets/deck.js"></script>
+</body>
+</html>
